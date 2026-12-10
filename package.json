@@ -1,0 +1,53 @@
+{
+    "name": "sentinel-wa",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Owner-controlled WhatsApp assistant with an optional OpenAI-compatible AI engine, tool approvals, scheduler, local vault, and hot-loadable plugins.",
+    "main": "index.js",
+    "type": "commonjs",
+    "license": "MIT",
+    "author": "Rieaz (https://github.com/zr-rieaz)",
+    "homepage": "https://github.com/zr-rieaz/sentinel-wa#readme",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/zr-rieaz/sentinel-wa.git"
+    },
+    "bugs": {
+        "url": "https://github.com/zr-rieaz/sentinel-wa/issues"
+    },
+    "engines": {
+        "node": ">=20"
+    },
+    "keywords": [
+        "whatsapp",
+        "baileys",
+        "assistant",
+        "scheduler",
+        "termux",
+        "openai-compatible",
+        "self-hosted",
+        "plugins"
+    ],
+    "scripts": {
+        "start": "node index.js",
+        "dev": "node --watch index.js",
+        "test": "node --test",
+        "check": "node scripts/check-syntax.js",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "lint": "npm run check && npm run format:check",
+        "doctor": "node scripts/doctor.js",
+        "ctl": "node scripts/ctl.js",
+        "status": "node scripts/ctl.js status",
+        "tasks": "node scripts/ctl.js tasks",
+        "stop": "node scripts/ctl.js stop"
+    },
+    "dependencies": {
+        "@whiskeysockets/baileys": "^7.2.0",
+        "node-cache": "^5.1.2",
+        "pino": "^9.6.0"
+    },
+    "devDependencies": {
+        "prettier": "^3.4.2"
+    }
+}
