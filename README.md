@@ -14,6 +14,11 @@ unless you configure an AI gateway yourself.
 > **Personal project, not a public bot framework.** Every command and AI action
 > is owner-gated by default. Keep it that way unless you understand the risks.
 
+> **Disclaimer:** This is an unofficial WhatsApp automation project. It is not
+> affiliated with, endorsed by, or supported by WhatsApp, Meta, or Baileys. Use
+> it only with an account you own and can afford to lose. Automated use may
+> violate WhatsApp's Terms of Service and can lead to account restrictions.
+
 ## Highlights
 
 - **Owner-first access control.** Commands and AI access are restricted to
@@ -36,11 +41,11 @@ unless you configure an AI gateway yourself.
 
 ## Requirements
 
-| Requirement         | Notes                                                         |
-| ------------------- | ------------------------------------------------------------- |
-| Node.js 20 or newer | Node 22 LTS is recommended.                                   |
-| git                 | Required because Baileys installs `libsignal` from a git URL. |
-| A WhatsApp account  | Use a dedicated number if possible.                           |
+| Requirement         | Notes                               |
+| ------------------- | ----------------------------------- |
+| Node.js 20 or newer | Node 22 LTS is recommended.         |
+| git                 | Required to clone the repository.   |
+| A WhatsApp account  | Use a dedicated number if possible. |
 
 On Termux:
 
@@ -298,8 +303,9 @@ read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Sentinel WA is built for a single trusted operator. It is **not** a hardened
 multi-tenant service.
 
-- Baileys is an unofficial WhatsApp client. Automated use can lead to account
-  restrictions. Use a number you can afford to lose.
+- Baileys is an unofficial WhatsApp client. Automated use may violate
+  WhatsApp's Terms of Service and can lead to account restrictions. Use a number
+  you can afford to lose.
 - AI tools can send messages and edit project files, but only after explicit
   owner approval. Read-only tools run automatically.
 - `plugins/` and AI-written files execute with the bot's OS permissions. Only
