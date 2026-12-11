@@ -1,8 +1,10 @@
 const { getCurrentMode } = require("../ai_engine/modeManager");
 const { handleVisionMessage } = require("../ai_engine/visionManager");
 const { generateAssistantResponse, handleApproval } = require("../ai_engine/assistantManager");
+const { recordChatMessage } = require("../ai_engine/chatTranscript");
 const config = require("../config");
 const { matchAIPrefix } = require("../utils/aiPrefix");
+const { isBotSentMessage, trackSentMessage } = require("../utils/sentMessages");
 const {
     resolvePeerNumber,
     resolveLidToPhoneNumber,
@@ -99,7 +101,8 @@ async function waitForWaSock(timeoutMs = 30000) {
 async function assistantSendMessage(to, text) {
     const sock = waSock || (await waitForWaSock());
     if (!sock) throw new Error("WhatsApp socket is not initialized");
-    await withTimeout(sock.sendMessage(to, { text }), 30000);
+    const sent = await withTimeout(sock.sendMessage(to, { text }), 30000);
+    trackSentMessage(sent);
     return { sent: true, to };
 }
 
@@ -122,17 +125,22 @@ async function sendReply(sock, msg, textMsg) {
 
     for (const target of targets) {
         try {
-            await withTimeout(
+            const sent = await withTimeout(
                 activeSock.sendMessage(target, { text: textMsg }, { quoted: msg }),
                 SEND_TIMEOUT_MS
             );
+            trackSentMessage(sent);
             return true;
         } catch (err) {
             failures.push(`${target} quoted: ${err?.message || err}`);
         }
 
         try {
-            await withTimeout(activeSock.sendMessage(target, { text: textMsg }), SEND_TIMEOUT_MS);
+            const sent = await withTimeout(
+                activeSock.sendMessage(target, { text: textMsg }),
+                SEND_TIMEOUT_MS
+            );
+            trackSentMessage(sent);
             return true;
         } catch (err) {
             failures.push(`${target} plain: ${err?.message || err}`);
@@ -157,7 +165,7 @@ async function handleIncomingMessage(sock, msg) {
     }
 
     if (!rawText) return;
-    if (isFromMe && rawText.startsWith(`💬 *${config.botName}*`)) return;
+    if (isFromMe && (rawText.startsWith(`💬 *${config.botName}*`) || isBotSentMessage(msg))) return;
     if (remoteJid === "status@broadcast") return;
 
     let senderPhone = null;
@@ -239,9 +247,21 @@ async function handleIncomingMessage(sock, msg) {
     }
 
     const cmdPrefix = config.prefix || ".";
+    const aiPrefix = matchAIPrefix(cleanText);
+    const prompt = aiPrefix ? cleanText.slice(aiPrefix.length).trim() : "";
+    const isAITrigger = Boolean(prompt);
+    const isCommand = !isAITrigger && cleanText.startsWith(cmdPrefix);
+    const chatJid = String(remoteJid || "");
+    const isBroadcastChat = chatJid.endsWith("@broadcast") || chatJid.endsWith("@newsletter");
+
+    if (!isAITrigger && !isCommand && !isBroadcastChat) {
+        recordChatMessage({ from: remoteJid, context, text: cleanText });
+    }
+
+    const aiAllowed = isAssistantAllowed(context);
 
     if (
-        isAssistantAllowed(context) &&
+        aiAllowed &&
         (await handleVisionMessage({
             sock,
             msg,
@@ -254,11 +274,8 @@ async function handleIncomingMessage(sock, msg) {
         return;
     }
 
-    const aiPrefix = matchAIPrefix(cleanText);
-    const prompt = aiPrefix ? cleanText.slice(aiPrefix.length).trim() : "";
-
     if (prompt) {
-        if (!isAssistantAllowed(context)) {
+        if (!aiAllowed) {
             await reply(`❌ AI access is restricted to the owner.`);
             return;
         }
@@ -268,6 +285,7 @@ async function handleIncomingMessage(sock, msg) {
                 from: remoteJid,
                 prompt,
                 context,
+                allowTools: isOwner,
             });
 
             let finalText = assistantResult.responseText;
@@ -292,7 +310,7 @@ async function handleIncomingMessage(sock, msg) {
         return;
     }
 
-    if (cleanText.startsWith(cmdPrefix)) {
+    if (isCommand) {
         const commandBody = cleanText.slice(cmdPrefix.length).trim();
         const commandParts = commandBody.split(/\s+/);
         const commandName = commandParts[0].toLowerCase();

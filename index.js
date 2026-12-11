@@ -22,6 +22,13 @@ if (config.ownerNumbers.length === 0) {
     console.warn("   Set OWNER_NUMBERS in .env (comma-separated, digits only).");
 }
 
+if (config.ai.allowPublic) {
+    console.warn("⚠️ [CONFIG] AI_ALLOW_PUBLIC=true — anyone can chat with the AI.");
+    if ((config.ai.allowedNumbers || []).length > 0) {
+        console.warn("   AI_ALLOWED_NUMBERS is ignored while public access is enabled.");
+    }
+}
+
 let processLock = null;
 try {
     processLock = acquireProcessLock(config.runtime.lockFile);

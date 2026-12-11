@@ -123,8 +123,8 @@ The most important variables:
 | `AI_BASE_URL`               | `http://127.0.0.1:3001/v1`  | OpenAI-compatible endpoint.                                                  |
 | `AI_API_KEY`                | empty                       | Bearer token for the gateway.                                                |
 | `AI_AUTOSTART`              | `false`                     | Spawn the gateway process automatically.                                     |
-| `AI_ALLOW_PUBLIC`           | `false`                     | Allow non-owner AI use. Leave `false`.                                       |
-| `AI_ALLOWED_NUMBERS`        | owner numbers               | Extra numbers allowed to use the AI.                                         |
+| `AI_ALLOW_PUBLIC`           | `false`                     | Open AI chat to everyone. Overrides the allowlist. Leave `false`.            |
+| `AI_ALLOWED_NUMBERS`        | owner numbers               | Extra numbers allowed to chat with the AI. Tools stay owner-only.            |
 | `LOCAL_VAULT_DIR`           | `./vault`                   | Vault root (relative to the project).                                        |
 | `VAULT_DIR`                 | `~/Download/Sentinel_vault` | Export target for `,vmv`.                                                    |
 | `SEND_MAX_COUNT`            | `50`                        | Hard cap for the mass sender.                                                |
@@ -171,11 +171,42 @@ By default the assistant answers only the owner:
 - CLI input is always allowed.
 - Messages from a linked device (`fromMe`) are allowed.
 - `OWNER_NUMBERS` are allowed.
-- `AI_ALLOWED_NUMBERS` adds specific extra numbers.
-- `AI_ALLOW_PUBLIC=true` opens the AI to everyone.
+- `AI_ALLOWED_NUMBERS` adds specific extra numbers. They can chat with the AI,
+  but they cannot use tools.
+- `AI_ALLOW_PUBLIC=true` opens AI chat to everyone and overrides
+  `AI_ALLOWED_NUMBERS`. It is not recommended.
+
+Non-owner access is chat-only. The assistant receives a trusted
+`owner`/`guest` role block derived from WhatsApp metadata, but that block only
+shapes its behaviour; tool authorization is always enforced in code. Tool calls,
+approvals, and project file access remain owner-only.
 
 Vision requests follow the same gate. Do not enable public access on a personal
-number: AI tools can send messages on your behalf.
+number: even with tools disabled, public chat uses your AI credits.
+
+### Chat memory and speaker labels
+
+Each chat keeps one in-memory transcript. Recent text messages in the chat are
+recorded with code-generated labels such as `[Owner]`, `[Contact]`, `[Guest 1]`,
+and the assistant's replies record their target. In a DM this makes the
+conversation behave like a three-person chat: owner, contact, and assistant. In a
+group the same transcript is shared, with separate labels for the owner and each
+other participant. Bot-sent messages are excluded from the transcript.
+
+The assistant still replies only when triggered; it does not answer every
+message. A contact must be allowed by the AI access rules to trigger a reply, but
+recent messages in the chat are available as context when the owner (or an
+allowed contact) triggers the AI. Labels are context for the model, not
+authorization. Tool permissions remain enforced in code.
+
+The transcript is RAM-only, disappears on restart, and is capped by
+`AI_MAX_HISTORY` (default 20 entries per chat). Guest labels reset on restart.
+When AI is triggered, the recent transcript for that chat - including messages
+from other participants - is sent to the configured AI gateway. Do not use AI in
+chats whose recent content should not leave the machine. Because the transcript
+is shared, the assistant can reference earlier messages from any participant when
+replying to someone else; it is not a per-sender private memory. The local vault
+is separate from AI memory.
 
 ## Commands
 
@@ -284,6 +315,9 @@ over the linked WhatsApp session. Use full-disk encryption on portable devices.
 ├── ai_engine/
 │   ├── aiClient.js           OpenAI-compatible gateway client
 │   ├── aiManager.js          prompts, persona guard, memory glue
+│   ├── aiMemory.js           bounded per-chat transcript
+│   ├── chatTranscript.js     records labelled chat messages
+│   ├── speakerIdentity.js    trusted owner/contact/guest labels
 │   ├── assistantManager.js   tool-aware conversation loop
 │   ├── modeManager.js        persona instruction files
 │   ├── toolExecutor.js       tool registry, parser, approval gate
@@ -307,7 +341,8 @@ multi-tenant service.
   WhatsApp's Terms of Service and can lead to account restrictions. Use a number
   you can afford to lose.
 - AI tools can send messages and edit project files, but only after explicit
-  owner approval. Read-only tools run automatically.
+  owner approval. Read-only tools run automatically. Non-owner AI access is
+  chat-only and never receives tools or approval prompts.
 - `plugins/` and AI-written files execute with the bot's OS permissions. Only
   load code you trust.
 - The vault uses JSON files with atomic replacement. It is fine for personal

@@ -59,6 +59,9 @@ deployment simple and makes cross-interface task visibility trivial.
 | `features/*`                        | User-facing commands                                         | Transport details       |
 | `ai_engine/aiClient.js`             | HTTP gateway, health, optional spawn                         | Prompt policy           |
 | `ai_engine/aiManager.js`            | Persona prompt, memory, leak guard                           | Tool parsing            |
+| `ai_engine/aiMemory.js`             | Bounded per-chat transcript                                  | Prompt formatting       |
+| `ai_engine/chatTranscript.js`       | Records labelled chat messages for AI context                | Speaker identity        |
+| `ai_engine/speakerIdentity.js`      | Trusted owner/contact/guest labels                           | AI access policy        |
 | `ai_engine/assistantManager.js`     | Multi-step tool conversation                                 | Tool execution          |
 | `ai_engine/toolExecutor.js`         | Tool registry, parser, approval gate, filesystem sandbox     | Chat routing            |
 | `features/scheduler.js`             | Task persistence and timers                                  | Delivery                |
@@ -87,17 +90,35 @@ references after a reconnect.
 
 1. Trigger prefixes (`,,,` by default) or `,ai` route into
    `assistantManager.generateAssistantResponse`.
-2. The manager injects a compact tool catalogue into the system prompt.
-3. The model answers in a custom `<TOOL_CALL>` format. Parse failures trigger
+2. The manager derives an owner/guest role and a stable speaker label from
+   trusted WhatsApp or CLI metadata. Guests are chat-only; the tool catalogue is
+   only injected for the owner.
+3. Recent text messages in each chat (owner, contact, and group guests) are
+   recorded in a shared per-chat transcript. User entries carry trusted labels
+   such as `[Owner]`, `[Contact]`, or `[Guest 1]`; assistant replies record their
+   target. This lets a DM behave like a three-party conversation. AI-trigger
+   messages are recorded once, and bot-sent replies are skipped.
+4. The model answers in a custom `<TOOL_CALL>` format. Parse failures trigger
    one correction turn.
-4. Read-only tools run immediately and their results are fed back for up to five
+5. Read-only tools run immediately and their results are fed back for up to five
    steps. Mutating tools (send, schedule, write file) are parked in an in-memory
-   approval map.
-5. The owner replies `yes`/`no`; `handleApprovalResponse` executes or drops the
+   approval map bound to the requesting sender.
+6. The owner replies `yes`/`no`; `handleApprovalResponse` executes or drops the
    pending call. Approvals expire after five minutes.
-6. `toolExecutor` validates project paths, rejects symlink escapes, writes to a
+7. `toolExecutor` validates project paths, rejects symlink escapes, writes to a
    temp file, runs `node --check` / `JSON.parse`, keeps the last three backups,
    then atomically renames.
+
+### AI memory
+
+The transcript is keyed by chat JID, kept in RAM, and capped by
+`AI_MAX_HISTORY`. It contains recent text messages in the chat, including from
+participants who cannot trigger the AI, plus assistant replies. It is not written
+to the vault. On the next AI request the transcript is sent to the configured
+gateway, so the gateway sees recent chat context rather than only the triggering
+prompt. Because the transcript is shared per chat, the assistant can reference
+earlier messages from any participant when replying to another. Speaker labels
+are model context, not an authorization boundary.
 
 ### Scheduler
 
@@ -116,14 +137,14 @@ bounds the damage. Media is downloaded once per message ID and stored by type.
 
 ## Trust boundaries
 
-| Boundary                        | Control                                                            |
-| ------------------------------- | ------------------------------------------------------------------ |
-| WhatsApp sender → command layer | `OWNER_NUMBERS`, linked-device flag, `ownerOnly` per command       |
-| WhatsApp sender → AI            | owner-only default, optional allowlist, explicit public opt-in     |
-| AI → tools                      | approval gate for mutating tools, owner assertion inside each tool |
-| AI → filesystem                 | editable directory allowlist, extension allowlist, realpath check  |
-| Local OS user → control socket  | filesystem permissions `0600`, same-user only                      |
-| Bot → AI gateway                | bearer token from env, configurable endpoint                       |
+| Boundary                        | Control                                                           |
+| ------------------------------- | ----------------------------------------------------------------- |
+| WhatsApp sender → command layer | `OWNER_NUMBERS`, linked-device flag, `ownerOnly` per command      |
+| WhatsApp sender → AI            | owner-only default, optional allowlist; non-owners are chat-only  |
+| AI → tools                      | owner-only tool catalogue, approval gate, sender-bound approvals  |
+| AI → filesystem                 | editable directory allowlist, extension allowlist, realpath check |
+| Local OS user → control socket  | filesystem permissions `0600`, same-user only                     |
+| Bot → AI gateway                | bearer token from env, configurable endpoint                      |
 
 The highest-risk assets are the Baileys session directory and the AI gateway
 key. Both are excluded from git. Treat them as credentials.
@@ -146,6 +167,10 @@ The current design reflects a full review and cleanup. Notable fixes:
 - LID-to-PN resolution is centralized, cached, and shared by the reply path and
   vault logger.
 - AI chat memory is bounded by an LRU-style chat cap and a per-chat message cap.
+  User entries carry trusted speaker labels, and recent messages from the chat are
+  included so one chat can model multiple speakers. Bot replies are excluded.
+- AI tool access is owner-only. Guest sessions receive no tool catalogue, and
+  mutating approvals are bound to the requesting sender.
 - Gateway readiness is configurable, `autoStart=false` fails fast, and duplicate
   process-exit hooks were removed.
 - Reconnects use exponential backoff with a configurable maximum.

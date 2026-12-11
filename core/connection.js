@@ -497,8 +497,10 @@ async function startWhatsAppBot() {
                 const isCmd =
                     cleanText.startsWith(cmdPrefix) &&
                     Boolean(cleanText.slice(cmdPrefix.length).trim());
+                const isRecentOwnText = Boolean(msg.key.fromMe && cleanText);
                 const windowMs = msg.key.fromMe ? 60000 : 10 * 60 * 1000;
-                shouldProcess = (isAI || isCmd) && isRecentMessage(msg, windowMs);
+                shouldProcess =
+                    (isAI || isCmd || isRecentOwnText) && isRecentMessage(msg, windowMs);
             }
 
             if (!shouldProcess) continue;

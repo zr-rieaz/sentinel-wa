@@ -4,6 +4,7 @@ const { formatJid } = require("../utils/phoneUtils");
 const { resolveActualFilePath, getMimeType } = require("../utils/fileUtils");
 const { shouldStop, resetStopFlag } = require("../utils/canceller");
 const { getWaSock, waitForWaSock } = require("../whatsapp_events/messageHandler");
+const { trackSentMessage } = require("../utils/sentMessages");
 const config = require("../config");
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -107,7 +108,8 @@ module.exports = {
                     try {
                         attempts++;
                         const activeSock = getWaSock() || (await waitForWaSock(30000)) || sock;
-                        await activeSock.sendMessage(jid, messagePayload);
+                        const sent = await activeSock.sendMessage(jid, messagePayload);
+                        trackSentMessage(sent);
                         isSuccess = true;
                         sentCount++;
                     } catch (err) {

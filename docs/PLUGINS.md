@@ -104,7 +104,9 @@ registerTool("pluginStatus", async () => ({ ok: true, plugin: "hello" }));
 ```
 
 Mutating tools require owner approval by default. Never bypass the approval gate
-for actions that send messages or modify files.
+for actions that send messages or modify files. Guest AI sessions never receive a
+tool catalogue, but tool handlers should still call `assertOwner(context)` as
+defense in depth.
 
 ## Hot reload
 

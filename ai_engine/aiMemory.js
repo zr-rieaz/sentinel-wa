@@ -27,37 +27,46 @@ function getHistory(from) {
     return history;
 }
 
-function addUserMessage(from, text) {
-    getHistory(from).push({ role: "user", content: text });
+function historyLimit() {
+    return Math.max(1, config.ai.maxHistoryPerUser || 20);
 }
 
-function addModelResponse(from, text) {
-    const history = getHistory(from);
-    history.push({ role: "assistant", content: text });
-    const limit = Math.max(1, config.ai.maxHistoryPerUser || 20);
-    if (history.length > limit) {
-        chatHistories.set(String(from || "cli-user"), history.slice(-limit));
+function trimHistory(key, history) {
+    if (history.length > historyLimit()) {
+        chatHistories.set(key, history.slice(-historyLimit()));
     }
+}
+
+function addUserMessage(from, text, speaker) {
+    const key = String(from || "cli-user");
+    const history = getHistory(from);
+    const entry = { role: "user", content: text, speaker: speaker || null };
+    history.push(entry);
+    trimHistory(key, history);
+    return entry;
+}
+
+function addModelResponse(from, text, replyTo) {
+    const key = String(from || "cli-user");
+    const history = getHistory(from);
+    const entry = { role: "assistant", content: text, replyTo: replyTo || null };
+    history.push(entry);
+    trimHistory(key, history);
+    return entry;
 }
 
 function clearHistory(from) {
     return chatHistories.delete(String(from || "cli-user"));
 }
 
-function rollbackLastUserMessage(from) {
+function removeEntry(from, entry) {
     const key = String(from || "cli-user");
     const history = chatHistories.get(key);
-    if (history && history.length > 0) history.pop();
-    if (history && history.length === 0) chatHistories.delete(key);
-}
+    if (!history || !entry) return;
 
-function removeLastModelResponse(from) {
-    const key = String(from || "cli-user");
-    const history = chatHistories.get(key);
-    if (history && history.length > 0 && history[history.length - 1].role === "assistant") {
-        history.pop();
-    }
-    if (history && history.length === 0) chatHistories.delete(key);
+    const index = history.indexOf(entry);
+    if (index !== -1) history.splice(index, 1);
+    if (history.length === 0) chatHistories.delete(key);
 }
 
 function getChatCount() {
@@ -69,7 +78,6 @@ module.exports = {
     addUserMessage,
     addModelResponse,
     clearHistory,
-    rollbackLastUserMessage,
-    removeLastModelResponse,
+    removeEntry,
     getChatCount,
 };

@@ -43,4 +43,4 @@ function isAssistantAllowed(context = {}) {
     return digits !== "N/A" && allowed.has(String(digits));
 }
 
-module.exports = { isOwnerContext, isAssistantAllowed };
+module.exports = { isGroupLike, isOwnerContext, isAssistantAllowed };

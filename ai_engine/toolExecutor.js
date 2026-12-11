@@ -539,7 +539,28 @@ function createApprovalKey(from, toolName) {
     return `${from}:${toolName}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function requestApproval({ toolName, args, from }) {
+function getApprovalSender(context = {}) {
+    if (context.isCLI) return "cli";
+
+    const key = context.msg?.key || {};
+    const candidates = [
+        context.senderPhone,
+        key.participantPn,
+        key.senderPn,
+        key.participant,
+        key.remoteJid,
+        context.from,
+    ];
+
+    for (const candidate of candidates) {
+        const value = String(candidate || "").trim();
+        if (value) return value;
+    }
+
+    return "unknown";
+}
+
+function requestApproval({ toolName, args, from, requester }) {
     const key = createApprovalKey(from, toolName);
     const expiresAt = Date.now() + APPROVAL_TTL_MS;
 
@@ -547,6 +568,7 @@ function requestApproval({ toolName, args, from }) {
         tool: toolName,
         args,
         from,
+        requester: requester || "unknown",
         timestamp: Date.now(),
         expiresAt,
     });
@@ -565,12 +587,12 @@ function consumeApproval(key) {
     return approval;
 }
 
-function listPendingApprovals(from) {
+function listPendingApprovals(from, requester) {
     const list = [];
     for (const [key, approval] of pendingApprovals.entries()) {
-        if (approval.from === from && approval.expiresAt > Date.now()) {
-            list.push({ key, ...approval });
-        }
+        if (approval.from !== from || approval.expiresAt <= Date.now()) continue;
+        if (requester !== undefined && approval.requester !== requester) continue;
+        list.push({ key, ...approval });
     }
     return list;
 }
@@ -583,7 +605,8 @@ async function handleApprovalResponse(text, from, context) {
         .toLowerCase()
         .replace(/^[,،]+/, "")
         .trim();
-    const pending = listPendingApprovals(from);
+    const requester = getApprovalSender(context);
+    const pending = listPendingApprovals(from, requester);
     if (pending.length === 0) return null;
 
     const isYes =
@@ -851,12 +874,27 @@ async function processAIResponse({ text, from, context }) {
         };
     }
 
+    const isOwner = isOwnerContext(context);
     const results = [];
     const needsApproval = [];
 
     for (const call of calls) {
+        if (!isOwner) {
+            results.push({
+                tool: call.name,
+                success: false,
+                error: "This action is restricted to the owner",
+            });
+            continue;
+        }
+
         if (requireApproval && !AUTO_APPROVE_TOOLS.has(call.name)) {
-            const key = requestApproval({ toolName: call.name, args: call.args, from });
+            const key = requestApproval({
+                toolName: call.name,
+                args: call.args,
+                from,
+                requester: getApprovalSender(context),
+            });
             const warning =
                 call.name === "writeProjectFile"
                     ? "\n⚠️ This will modify project code. Review the code above before approving."

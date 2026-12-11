@@ -1,5 +1,5 @@
 const config = require("../config");
-const { generateAIResponse } = require("../ai_engine/aiManager");
+const { generateAssistantResponse } = require("../ai_engine/assistantManager");
 const { getCurrentMode } = require("../ai_engine/modeManager");
 const { AI_PREFIXES } = require("../utils/aiPrefix");
 const { isAssistantAllowed } = require("../utils/access");
@@ -36,8 +36,13 @@ module.exports = {
         }
 
         try {
-            const aiReply = await generateAIResponse(memoryKey, prompt);
-            const text = `💬 *${config.botName}* _${getCurrentMode()}_\n\n${aiReply}`;
+            const assistantResult = await generateAssistantResponse({
+                from: memoryKey,
+                prompt,
+                context,
+                allowTools: false,
+            });
+            const text = `💬 *${config.botName}* _${getCurrentMode()}_\n\n${assistantResult.responseText}`;
 
             if (isCLI) {
                 safeLog(`\x1b[33m${text}\x1b[0m`);
